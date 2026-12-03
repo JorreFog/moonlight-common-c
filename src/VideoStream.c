@@ -338,6 +338,15 @@ int startVideoStream(void* rendererContext, int drFlags) {
         return LastSocketError();
     }
 
+#if defined(__ANDROID__)
+    // Handheld: mark like the host marks its video (CS5, Vibepollo src/platform/linux/misc.cpp).
+    // Only the 500 ms keepalive pings go up this socket, so no latency change is expected; the
+    // downlink marks are the host's.
+    if (StreamConfig.streamingRemotely == STREAM_CFG_LOCAL) {
+        handheldSetSocketDscp(rtpSocket, RemoteAddr.ss_family, HANDHELD_DSCP_CS5, false, "video");
+    }
+#endif
+
     VideoCallbacks.start();
 
     err = PltCreateThread("VideoRecv", VideoReceiveThreadProc, NULL, &receiveThread);

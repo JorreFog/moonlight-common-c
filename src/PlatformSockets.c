@@ -287,6 +287,42 @@ static void setSocketQos(SOCKET s, int socketQosType) {
 #endif
 }
 
+#if defined(__ANDROID__)
+// Handheld: set the DSCP (and optionally ECT(1)) on a socket. Only called for LAN streams: DSCP
+// marks are safe on the LAN, but some WAN routes drop or bleach marked packets.
+//
+// Why: Qualcomm's Wi-Fi driver (and most 802.11 drivers) picks the WMM access category for a
+// transmitted packet from the top 3 bits of the DSCP. EF (46), which ENet used for input, maps to
+// UP5 = AC_VI, the same queue as the AP's video bursts; CS6 (48) maps to UP6 = AC_VO.
+//
+// Not verifiable without a capture: whether qcacld on these devices really uses the dscp>>3 table
+// (RFC 8325 would put EF in UP6 too), and whether the AP/router honours the marks. Check with a
+// monitor-mode capture on a third machine (802.11 QoS control field, TID/UP of the handheld's
+// uplink frames) or tcpdump -v on the host for the IP TOS byte.
+void handheldSetSocketDscp(SOCKET s, int addressFamily, int dscp, bool ect1, const char* what) {
+    int tos = (dscp << 2) | (ect1 ? 0x01 : 0);
+    int err = 0;
+
+    if (addressFamily == AF_INET6) {
+        // Dual-stack sockets: IPV6_TCLASS for IPv6 peers, IP_TOS for v4-mapped peers
+        if (setsockopt(s, IPPROTO_IPV6, IPV6_TCLASS, (char*)&tos, sizeof(tos)) < 0) {
+            err = (int)LastSocketError();
+        }
+        setsockopt(s, IPPROTO_IP, IP_TOS, (char*)&tos, sizeof(tos));
+    }
+    else if (setsockopt(s, IPPROTO_IP, IP_TOS, (char*)&tos, sizeof(tos)) < 0) {
+        err = (int)LastSocketError();
+    }
+
+    if (err != 0) {
+        Limelog("Handheld: %s socket: DSCP %d failed: %d\n", what, dscp, err);
+    }
+    else {
+        Limelog("Handheld: %s socket DSCP %d (TOS 0x%02x)\n", what, dscp, tos);
+    }
+}
+#endif
+
 SOCKET bindUdpSocket(int addressFamily, struct sockaddr_storage* localAddr, SOCKADDR_LEN addrLen, int bufferSize, int socketQosType) {
     SOCKET s;
     LC_SOCKADDR bindAddr;

@@ -98,6 +98,13 @@ int notifyAudioPortNegotiationComplete(void) {
         return LastSocketFail();
     }
 
+#if defined(__ANDROID__)
+    // Handheld: mark like the host marks its audio (CS6). Keepalive pings only, as for video.
+    if (StreamConfig.streamingRemotely == STREAM_CFG_LOCAL) {
+        handheldSetSocketDscp(rtpSocket, RemoteAddr.ss_family, HANDHELD_DSCP_CS6, false, "audio");
+    }
+#endif
+
     // We may receive audio before our threads are started, but that's okay. We'll
     // drop the first 1 second of audio packets to catch up with the backlog.
     int err = PltCreateThread("AudioPing", AudioPingThreadProc, NULL, &udpPingThread);

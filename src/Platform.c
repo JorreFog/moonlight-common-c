@@ -8,6 +8,41 @@
 // in PltSleepMsInterruptible().
 #define INTERRUPT_PERIOD_MS 50
 
+#if defined(__ANDROID__)
+#include <sys/resource.h>
+#include <unistd.h>
+
+// Handheld: raise the priority of the stream threads (Artemis Handheld, network-latency research R1).
+// They used to inherit nice 0 from the Java thread that starts the connection. An Android app may
+// lower its own threads' nice value (this is what Process.setThreadPriority() does for
+// THREAD_PRIORITY_URGENT_AUDIO); real-time policies (SCHED_FIFO) need CAP_SYS_NICE, which an
+// untrusted app does not have, so nice is as far as this goes. Check on a device with
+// "ps -T -o TID,NI,CMD -p <pid>" (or top -H) and the "Handheld: thread ... nice" log lines.
+static void handheldSetThreadPriority(const char* name) {
+    int niceValue;
+
+    if (strcmp(name, "AudioRecv") == 0 || strcmp(name, "AudioDec") == 0) {
+        niceValue = -19; // THREAD_PRIORITY_URGENT_AUDIO: small, periodic, glitches are audible
+    }
+    else if (strcmp(name, "VideoRecv") == 0 || strcmp(name, "VideoDec") == 0) {
+        niceValue = -10; // THREAD_PRIORITY_VIDEO: drains the socket and (direct submit) feeds MediaCodec
+    }
+    else if (strcmp(name, "ControlRecv") == 0 || strcmp(name, "InputSend") == 0) {
+        niceValue = -8; // THREAD_PRIORITY_URGENT_DISPLAY: input uplink and loss/RFI feedback
+    }
+    else {
+        return;
+    }
+
+    if (setpriority(PRIO_PROCESS, (id_t)gettid(), niceValue) < 0) {
+        Limelog("Handheld: thread %s: setpriority(%d) failed: %d\n", name, niceValue, errno);
+    }
+    else {
+        Limelog("Handheld: thread %s nice %d\n", name, niceValue);
+    }
+}
+#endif
+
 struct thread_context {
     ThreadEntry entry;
     void* context;
@@ -81,6 +116,11 @@ void* ThreadProc(void* context) {
     pthread_setname_np(pthread_self(), ctx->name);
 #elif defined(LC_DARWIN)
     pthread_setname_np(ctx->name);
+#endif
+
+#if defined(__ANDROID__)
+    // Handheld: per-thread priority, see handheldSetThreadPriority()
+    handheldSetThreadPriority(ctx->name);
 #endif
 
     ctx->entry(ctx->context);

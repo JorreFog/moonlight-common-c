@@ -105,6 +105,13 @@ void addrToUrlSafeString(struct sockaddr_storage* addr, char* string, size_t str
 #define SOCK_QOS_TYPE_AUDIO 1
 #define SOCK_QOS_TYPE_VIDEO 2
 
+#if defined(__ANDROID__)
+// Handheld: DSCP marking for LAN streams (see PlatformSockets.c)
+#define HANDHELD_DSCP_CS5 40
+#define HANDHELD_DSCP_CS6 48
+void handheldSetSocketDscp(SOCKET s, int addressFamily, int dscp, bool ect1, const char* what);
+#endif
+
 SOCKET createSocket(int addressFamily, int socketType, int protocol, bool nonBlocking);
 SOCKET connectTcpSocket(struct sockaddr_storage* dstaddr, SOCKADDR_LEN addrlen, unsigned short port, int timeoutSec);
 int sendMtuSafe(SOCKET s, char* buffer, int size);

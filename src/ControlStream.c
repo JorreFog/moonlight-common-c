@@ -1749,6 +1749,16 @@ int startControlStream(void) {
         // retransmission code to detect QoS-intolerant routes and disable QoS marking for those.
         enet_socket_set_option (client->socket, ENET_SOCKOPT_QOS, 1);
 
+#if defined(__ANDROID__)
+        // Handheld: on the LAN, mark the control/input uplink CS6 instead of ENet's EF, so the
+        // Wi-Fi driver sends input in AC_VO rather than AC_VI (see handheldSetSocketDscp()).
+        // ECT(1) is kept as ENet sets it. ENet's QoS-intolerant-route fallback (enet/protocol.c,
+        // ENET_SOCKOPT_QOS 0 after 3 lost connects) still clears the mark.
+        if (StreamConfig.streamingRemotely == STREAM_CFG_LOCAL) {
+            handheldSetSocketDscp(client->socket, RemoteAddr.ss_family, HANDHELD_DSCP_CS6, true, "control");
+        }
+#endif
+
         // Connect to the host
         peer = enet_host_connect(client, &remoteAddress, CTRL_CHANNEL_COUNT, ControlConnectData);
         if (peer == NULL) {
